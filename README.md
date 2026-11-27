@@ -6,9 +6,9 @@ incident and rate the threat from 1 to 10. Everything runs on the device; a web 
 reports.
 
 > [!NOTE]
-> **Status: paused proof of concept.** VAU was built by one person (Carlos Duarte) as a research prototype at CITEP,
-> a technology research center in Panama, on a Jetson Orin Nano lent by the center. Development stopped at this point
-> when CITEP closed for the time being; the concept was later taken up by a private startup for further research.
+> **Status: concluded proof of concept.** VAU was built by one person (Carlos Duarte) as a research prototype at CITEP,
+> a technology research center in Panama, on a Jetson Orin Nano lent by the center. Development ended at this point
+> when CITEP closed; the concept was later taken up by a private startup for further research.
 > v2 was developed on the Jetson in June 2026 and published in November 2026 from a backup, as it was on the device;
 > the [known limitations](#known-limitations) list what was still unfinished.
 
@@ -48,7 +48,7 @@ flowchart LR
 
 ## Known limitations
 
-Where v2 stood when development stopped:
+Where v2 stood when development ended:
 
 1. **Motion analysis is a heuristic, not a trained ST-GCN yet.** `node_stgcn.py` scores the mean acceleration of the
    keypoints over a 30-frame window; `models/export_stgcn.py` exports the network's shape (untrained) so the TensorRT
