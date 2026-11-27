@@ -1,0 +1,30 @@
+# =====================================================================
+# NVIDIA DeepStream Core Hardware Configuration - VAU-Systems
+# =====================================================================
+
+[source-attr-all]
+enable-hdmi-processing=0
+warp-type=0
+
+[streammux]
+gpu-id=0
+# Configuración de memoria: 0 = Unificada/Optimizada para Jetson (NVMM)
+nvbuf-memory-type=0
+# Sincronización estricta para asegurar flujo constante a 30 FPS por canal
+live-source=1
+batch-size=4
+batched-push-timeout=40000
+width=1920
+height=1080
+
+[tiler]
+gpu-id=0
+nvbuf-memory-type=0
+compute-hw=1
+
+[osd]
+gpu-id=0
+nvbuf-memory-type=0
+display-text=1
+display-bbox=1
+display-meta=1

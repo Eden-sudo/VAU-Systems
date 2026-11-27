@@ -1,146 +1,82 @@
-# VAU-Systems (Vision Analytics & Understanding)
+# VAU-Systems (Visual Anomaly Understanding)
 
-VAU-Systems es una arquitectura de seguridad cognitiva Edge-AI de alto rendimiento, diseñada para operar en hardware restringido (NVIDIA Jetson Orin Nano). El sistema combina detección de objetos en tiempo real con razonamiento multimodal profundo, operando bajo una filosofía de microservicios asíncronos y procesamiento Zero-Copy.
+Edge-AI video security system for the **NVIDIA Jetson Orin Nano**: it watches several cameras, detects people and their
+poses on the GPU, flags unusual motion or changes in the scene, and asks a small vision-language model to describe each
+incident and rate the threat from 1 to 10. Everything runs on the device; a web dashboard shows the cameras and the
+reports.
 
----
+> [!NOTE]
+> **Status: paused proof of concept.** VAU was built by one person (Carlos Duarte) as a research prototype at CITEP,
+> a technology research center in Panama, on a Jetson Orin Nano lent by the center. Development stopped at this point
+> when CITEP closed for the time being; the concept was later taken up by a private startup for further research.
+> v2 was developed on the Jetson in June 2026 and published in November 2026 from a backup, as it was on the device;
+> the [known limitations](#known-limitations) list what was still unfinished.
 
-## Arquitectura del Sistema
+## Versions
 
-El núcleo de VAU-Systems está estrictamente desacoplado para garantizar que el renderizado web o los fallos de red nunca bloqueen la inferencia de la GPU.
+| | Folder | Pipeline |
+|---|---|---|
+| **v2** (latest, June 2026) | [`v2/`](v2/) | 4 cameras with DeepStream, YOLOv8-pose on TensorRT, ZeroMQ microservices over a shared-memory ring buffer, Moondream2 as the judge, Vue dashboard |
+| v1 (May 2026) | [`jetson_VAU_system/`](jetson_VAU_system/), [`training/`](training/), [`export/`](export/) | 1 camera, YOLO-World + BoT-SORT, Qwen2-VL-2B fine-tuned with QLoRA as the judge ([description in Spanish](README_v1.es.md)) |
+
+## v2 architecture
 
 ```mermaid
 flowchart LR
-    %% ORQUESTADOR Y PIPELINE
-    subgraph Orquestador ["1. Orquestador Asíncrono (asyncio)"]
-        direction TB
-        
-        subgraph Task1 ["Hilo Productor (30 FPS)"]
-            CAM["cv2.VideoCapture"] --> SAB["YOLO-World + BoT-SORT"]
-        end
-        
-        subgraph Task2 ["Hilo Consumidor (Background)"]
-            QWEN["Qwen2-VL 2B"] --> DICT["Memoria de Eventos"]
-        end
-        
-        COLA[/"asyncio.Queue (Buffer de Clips)"/]
-        
-        Task1 -->|Produce BBox| COLA
-        COLA -->|Consume Tensor 4D| Task2
-    end
-
-    %% GESTOR DE MEMORIA
-    subgraph HAL ["2. Hardware Abstraction Layer (HAL)"]
-        direction TB
-        HW{"platform.machine()"}
-        HW -->|aarch64 Jetson| VRAM["jetson_utils Zero-Copy"]
-        HW -->|x86_64 PC| RAM["NumPy Deque en RAM"]
-        VRAM --> ENS["Generador de Tubo 4D RGB"]
-        RAM --> ENS
-    end
-
-    %% CONEXIONES CRUZADAS
-    CAM -.->|Frames al Histórico| HW
-    SAB -.->|Coordenadas Recorte| ENS
-    ENS == Inyecta Tensor ==> COLA
-    
-    %% SALIDA
-    DICT --> HUD["HUD OpenCV / CUDA"]
+    V["4 video sources<br/>DeepStream: nvv4l2decoder + nvstreammux"] -->|frames| SHM[("POSIX shared memory<br/>ring buffer 4 x 10 frames")]
+    V -->|"frame index (ZeroMQ :5555)"| Y["YOLOv8-pose<br/>TensorRT"]
+    V -->|":5555"| Q["Qdrant<br/>scene baseline"]
+    Y -->|"skeletons :5556"| S["Motion analysis<br/>(ST-GCN slot)"]
+    S -->|"alerts :5557"| J["Judge: Moondream2<br/>via Ollama"]
+    Q -->|alerts| J
+    SHM -.->|read without copying| Y
+    SHM -.-> J
+    J -->|"reports :5558"| API["FastAPI + WebSocket"]
+    API --> UI["Vue dashboard<br/>(Cloudflare tunnel)"]
 ```
 
-El sistema se divide en tres pilares fundamentales:
+- **One copy of each frame.** The orchestrator decodes the videos on the Jetson's hardware decoder and writes each frame
+  once into a POSIX shared-memory ring buffer (`inference/core/memory_hal.py`). The nodes only pass the frame's index
+  over ZeroMQ and read the pixels from that buffer.
+- **Microservices.** Each model is its own process (`inference/nodes/`), so a slow model or a crash does not stop the
+  video. `vau_launcher.sh` starts them in order and `purge_vau_memory.sh` frees the shared memory and ports.
+- **The judge.** On an alert, `node_slm_eval.py` sends the frame to Moondream2 (served by Ollama) with a prompt for that
+  kind of alert, and publishes a report with the description, a threat level and the latency, with a 5 s cooldown per
+  camera.
+- **Dashboard.** `v2/frontend` (Vue 3, Pinia, Tailwind) is built into `v2/backend/api/static` and served by FastAPI,
+  with live video, telemetry over WebSocket and the incident history.
 
-### 1. El Sabueso (Percepción Visual)
-*   **Motor:** YOLO-World (v8) + BoT-SORT ReID.
-*   **Función:** Escaneo de alta velocidad (FPS) para detectar entidades (personas, mochilas, armas) y mantener un seguimiento temporal persistente (Tracks).
-*   **Optimización:** Inferencia en Tensor Cores mediante FP16/AMP.
+## Known limitations
 
-### 2. El Juez (Cognición VLM)
-*   **Motor:** Qwen2-VL-2B-Instruct (Cuantizado vía NF4 / LoRA).
-*   **Función:** Evalúa "Tubos Temporales" (recortes de video de un sujeto) extraídos por el Gestor de Memoria HAL. Determina mediante razonamiento lógico si la acción constituye una actividad normal o una amenaza (ej. robo, pelea).
+Where v2 stood when development stopped:
 
-### 3. API Gateway & Centro de Mando
-*   **Motor:** FastAPI + WebSockets + HTML5 Canvas.
-*   **Función:** Interfaz de usuario servida en red local o VPN (Tailscale). El renderizado visual de cajas y alertas se realiza en el cliente (*Client-Side Rendering*), liberando a la Jetson de operaciones de OpenCV.
-*   **Comunicación:** Utiliza **ZeroMQ** (IPC) para recibir telemetría y veredictos del motor de inferencia con latencia sub-milisegundo.
+1. **Motion analysis is a heuristic, not a trained ST-GCN yet.** `node_stgcn.py` scores the mean acceleration of the
+   keypoints over a 30-frame window; `models/export_stgcn.py` exports the network's shape (untrained) so the TensorRT
+   slot exists. Training it on skeleton data is the next step.
+2. **The Qdrant node does not run yet:** it reads the frame through an undefined name (`frame`), maps the shared memory
+   with an old shape (`30 x 1080 x 1920`) and binds the alert port (5557) that the motion node already uses.
+3. **YOLO's alerts to the judge are not delivered:** its alert socket is a PUB connected to another PUB, a pair ZeroMQ
+   does not route; the judge only receives the motion node's alerts.
+4. **No NMS and no tracking after YOLO-pose:** one person can appear several times and every person gets `person_id`
+   0, so their motion histories are mixed.
 
----
+## Running v2 (Jetson Orin Nano, JetPack with DeepStream)
 
-## 📂 Estructura del Proyecto
+Models and data are not in the repository:
 
-```text
-VAU-Systems/
-├── api/                     # API Gateway (Servidor Web y WebSockets)
-│   ├── static/              # Centro de Mando (HTML/JS/CSS desacoplado)
-│   ├── chatbot.py           # Integración con WhatsApp API para alertas
-│   └── ...
-├── config/                  # Archivos YAML y configuraciones globales
-├── datasets/                # Almacenamiento de video raw y JSONL
-├── inference/               # Subsistema principal de IA
-│   ├── core/                # Orquestador asíncrono y Gestor HAL
-│   └── nodes/               # Módulos del Sabueso (YOLO) y el Juez (Qwen)
-├── models/                  # Pesos de modelos (.pt), adaptadores LoRA
-├── training/                # Scripts de Finetuning (QLoRA, YOLO)
-├── launch_api_models.py     # Punto de entrada: Motor de IA
-├── launch_api_server.py     # Punto de entrada: Servidor Web
-└── vau_control.sh           # CLI Wrapper para gestión del sistema
+- `v2/backend/models/export_yolo.py` exports YOLOv8n-pose to ONNX; build the TensorRT engine on the Jetson
+  (`trtexec --onnx=yolov8n-pose.onnx --saveEngine=yolov8n-pose.engine --fp16`), since an engine only runs on the device
+  it was built on.
+- `ollama pull moondream` for the judge (`models/download_moondream.py` downloads the Hugging Face weights instead).
+- Test videos go in `v2/backend/datasets_test/` (`.mp4`, H.264 or H.265). The prototype used clips from the
+  [UCF-Crime](https://www.crcv.ucf.edu/projects/real-world/) dataset, which is not redistributed here.
 
---
-
-🚀 Instalación y Despliegue
-Requisitos Previos
-SO: Arch Linux / Ubuntu 22.04+ (Optimizados para arquitecturas ARM/Tegra).
-
-Hardware: Dispositivo NVIDIA (Jetson Orin Nano 8GB o superior).
-
-Dependencias de red: tailscale (Recomendado para acceso seguro y remoto).
-
-ZeroMQ: sudo pacman -S zeromq (Arch) o sudo apt install libzmq3-dev.
-
-Configuración del Entorno
-Clona el repositorio y accede a la raíz:
-
-Bash
-git clone <tu-repo-vau>
-cd VAU-Systems
-
-2. Crea y activa el entorno virtual:
-   ```bash
-   python -m venv vau_env
-   source vau_env/bin/activate
-   
-Instala las dependencias:
-
-Bash
-pip install -r requirements.txt
-
-
----
-
-## ⚙️ Uso Operativo
-
-El sistema se gestiona de manera modular. Puedes levantar la inferencia y el servidor de forma independiente.
-
-**Terminal 1 (Motor de Inferencia):**
 ```bash
-source vau_env/bin/activate
-python launch_api_models.py
-Terminal 2 (API & Centro de Mando):
+cd v2/frontend && npm install && npm run build   # then copy dist/ to v2/backend/api/static
+cd v2/backend && ./vau_launcher.sh               # paths inside assume /home/nvidia/VAU_systems_2
+```
 
-Bash
-source vau_env/bin/activate
-python launch_api_server.py
-Acceso Remoto
-Para acceder al Centro de Mando Operativo de forma segura desde cualquier ubicación, asegúrate de tener el nodo activo en Tailscale:
+## Author
 
-Bash
-tailscale ip -4
-Abre en el navegador: http://<IP_TAILSCALE>:8000/dashboard
-
-🧠 Flujo de Entrenamiento (Finetuning)
-VAU-Systems incluye una suite de entrenamiento localizada en la carpeta training/ para adaptar los modelos al entorno específico del cliente:
-
-preparar_dataset.py: Convierte recortes de video locales a formato JSONL conversacional compatible con Qwen.
-
-train_qlora.py: Ejecuta el ajuste fino (QLoRA NF4) del VLM.
-
-fusion_qwen.py: Fusiona el adaptador LoRA resultante con el modelo base para un despliegue ligero en la Jetson.
+**Carlos Duarte** ([Eden-sudo](https://github.com/Eden-sudo)), design and code. Research prototype at CITEP, Panama.
+License: see [LICENSE](LICENSE).

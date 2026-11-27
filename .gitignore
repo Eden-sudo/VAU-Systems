@@ -14,3 +14,12 @@ __pycache__/
 venv/
 .env
 mock_models.py
+
+# v2: keep the model scripts, not the weights or engines
+!v2/backend/models/*.py
+**/*.engine
+**/*.onnx
+**/*.onnx.data
+**/logs/
+**/node_modules/
+**/dist/

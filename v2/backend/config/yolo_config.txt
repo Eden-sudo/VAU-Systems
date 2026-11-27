@@ -1,0 +1,18 @@
+[property]
+gpu-id=0
+net-scale-factor=0.0039215697906911373
+model-engine-file=../models/yolov8n-pose.engine
+# 0=FP32, 1=INT8, 2=FP16. Como compilamos en FP16, ponemos 2.
+network-mode=2
+# El número de cámaras que definiste
+batch-size=4
+network-mode=2
+num-detected-classes=1
+interval=0
+gie-unique-id=1
+# Importante: Esto indica que es un modelo de pose
+parse-bbox-func-name=NvDsInferParseYolo
+custom-lib-path=nvdsinfer_custom_impl_Yolo/libnvdsinfer_custom_impl_Yolo.so
+
+[class-attrs-all]
+threshold=0.25

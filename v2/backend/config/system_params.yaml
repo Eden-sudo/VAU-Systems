@@ -1,0 +1,40 @@
+# =====================================================================
+# VAU-Systems: Configuración Maestra del Sistema de Inferencia Edge
+# =====================================================================
+
+system:
+  environment: "production"
+  power_mode: "MAXN"
+  log_level: "WARNING"
+
+camera:
+  # Número de canales de video simultáneos (videos aleatorios del dataset)
+  channels: 4
+  # Dimensiones físicas del Ring Buffer en la RAM unificada (True Zero-Copy)
+  width: 1920
+  height: 1080
+  # Cantidad máxima de fotogramas históricos retenidos en la HAL
+  max_frames: 60
+
+network:
+  # Puertos dedicados para la arquitectura de mensajería asíncrona por ZeroMQ
+  zmq_frames_port: 5555     # node_video_source -> node_yolo_pose / node_qdrant
+  zmq_skeletons_port: 5556  # node_yolo_pose -> node_stgcn
+  zmq_alerts_port: 5557     # node_stgcn / node_qdrant -> node_slm_eval
+  zmq_reports_port: 5558    # node_slm_eval -> data_logger / apis
+
+models:
+  # Dimensiones nativas de entrada requeridas por los motores TensorRT
+  yolo_input_shape: [640, 640]
+  stgcn_window_size: 30
+  
+  # Umbrales lógicos de activación implícita
+  yolo_confidence_threshold: 0.45
+  stgcn_violence_threshold: 0.85
+  qdrant_similarity_threshold: 0.70
+
+paths:
+  # Rutas relativas para la persistencia local de evidencia
+  video_buffer_dir: "inference/data/video_buffer"
+  txt_reports_dir: "inference/data/txt_reports"
+  qdrant_db_path: "models/qdrant_local"

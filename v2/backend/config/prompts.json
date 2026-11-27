@@ -1,0 +1,12 @@
+{
+  "slm_configuration": {
+    "model_name": "Moondream2",
+    "temperature": 0.2,
+    "max_new_tokens": 120
+  },
+  "prompts_contextuales": {
+    "Kinetic_Violence": "El sistema automático de análisis temporal de grafos (ST-GCN) ha disparado una alerta de violencia física o asalto. Analiza con extremo detalle la secuencia visual adjunta. Describe brevemente la acción de los individuos en la escena (forcejeos, caídas o agresiones) y determina el nivel de amenaza real de la escala estricta del 1 al 10 en tu veredicto.",
+    "Structural_Anomaly": "El sistema analítico de comparación vectorial (Qdrant) ha detectado una alteración crítica en la geometría normal del entorno. Evalúa el espacio visual. Describe si existe una intrusión no humana, colapso estructural u objetos extraños abandonados y determina el nivel de peligro del 1 al 10 de forma explícita.",
+    "Generic_Alert": "Alerta de seguridad del sistema. Analiza la anomalía reportada en la secuencia. Describe la situación y asigna una calificación de amenaza del 1 al 10 basándote estrictamente en el riesgo del entorno."
+  }
+}
