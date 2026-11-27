@@ -65,7 +65,11 @@ class NodoSlmEval:
         if not ret: return "Error al codificar imagen.", 5
             
         img_b64 = base64.b64encode(buffer).decode('utf-8')
-        prompt_sistema = f"Alerta detectada en CAM-0{camera_id+1}: {tipo_alerta}. Describe la anomalía de forma breve y finaliza tu respuesta indicando el nivel de amenaza real del 1 al 10."
+        # Moondream2 solo entiende inglés: con el prompt en español devolvía texto vacío o basura.
+        motivo = {"Kinetic_Violence": "possible physical violence",
+                  "Structural_Anomaly": "an unusual change in the scene"}.get(tipo_alerta, "suspicious activity")
+        prompt_sistema = (f"Security camera {camera_id + 1} raised an alert for {motivo}. "
+                          "Briefly describe what the people in the image are doing.")
         
         payload = {
             "model": "moondream", 
@@ -75,7 +79,7 @@ class NodoSlmEval:
             "keep_alive": "5m",
             "options": {
                 "num_ctx": 1024,   
-                "num_predict": 50, 
+                "num_predict": 60, 
                 "temperature": 0.0 
             }
         }

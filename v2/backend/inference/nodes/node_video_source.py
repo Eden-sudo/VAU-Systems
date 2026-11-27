@@ -20,7 +20,7 @@ class VideoSourceManager:
     def __init__(self, dataset_path, hal_manager, zmq_port="5555", num_sources=4):
         self.dataset_path = dataset_path
         self.num_sources = num_sources
-        self.video_files = [os.path.join(dataset_path, f) for f in os.listdir(dataset_path) if f.endswith('.mp4')]
+        self.video_files = sorted(os.path.join(dataset_path, f) for f in os.listdir(dataset_path) if f.endswith('.mp4'))
         self.hal = hal_manager
         self.ring_indexes = {i: 0 for i in range(num_sources)} 
         self.lock = threading.Lock()
@@ -39,8 +39,9 @@ class VideoSourceManager:
         self.pub_socket.bind(f"tcp://*:{zmq_port}")
         print(f"[BUS-VIDEO] Socket ZeroMQ inicializado en puerto {zmq_port}...")
 
-    def get_random_video(self):
-        video = random.choice(self.video_files)
+    def get_random_video(self, index=None):
+        # Un video distinto por cámara mientras alcancen; al azar si no se indica la cámara
+        video = self.video_files[index % len(self.video_files)] if index is not None else random.choice(self.video_files)
         print(f"[BUS-VIDEO] Cargando fuente multimedia: {os.path.basename(video)}")
         return video
 
@@ -112,7 +113,7 @@ class VideoSourceManager:
     def build_source_bin(self, index):
         bin = Gst.Bin.new(f"source-bin-{index}")
         filesrc = Gst.ElementFactory.make("filesrc", f"file-source-{index}")
-        filesrc.set_property('location', self.get_random_video())
+        filesrc.set_property('location', self.get_random_video(index))
         
         qtdemux = Gst.ElementFactory.make("qtdemux", f"demux-{index}")
         h264parse = Gst.ElementFactory.make("h264parse", f"parse264-{index}")

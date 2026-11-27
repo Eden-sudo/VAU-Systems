@@ -59,6 +59,12 @@ Where v2 stood when development ended:
    does not route; the judge only receives the motion node's alerts.
 4. **No NMS and no tracking after YOLO-pose:** one person can appear several times and every person gets `person_id`
    0, so their motion histories are mixed.
+5. **The threat level is not reliable.** Moondream2 describes the scene well but does not give a usable 1-10 rating
+   (it calls normal scenes "dangerous" too, and returns nothing when asked for only a number), so the level usually
+   falls back to 5. It only understands English: the original Spanish prompt returned empty or garbled text and was
+   replaced with an English one in November 2026.
+6. **A camera goes black when its video ends before the others:** the end-of-stream handler only rewinds the whole
+   pipeline, so a shorter clip is not looped.
 
 ## Running v2 (Jetson Orin Nano, JetPack with DeepStream)
 
@@ -75,6 +81,25 @@ Models and data are not in the repository:
 cd v2/frontend && npm install && npm run build   # then copy dist/ to v2/backend/api/static
 cd v2/backend && ./vau_launcher.sh               # paths inside assume /home/nvidia/VAU_systems_2
 ```
+
+## Running v2 on a PC with an NVIDIA GPU
+
+The same code runs on an x86 PC inside NVIDIA's DeepStream container; `config/vau_constants.py` detects the platform
+and switches DeepStream to CUDA unified memory, which `pyds` needs to read frames on a desktop GPU. Tested in November
+2026 on an RTX 4000 Ada laptop GPU (YOLOv8n-pose engine: 0.67 ms per inference in FP16). Needs Docker with the
+NVIDIA Container Toolkit, and Ollama on the host with `ollama pull moondream`.
+
+```bash
+docker run -d --name vau-v2 --gpus all --network host --ipc host -e NVIDIA_DRIVER_CAPABILITIES=all \
+  -v "$PWD/v2/backend:/vau" -w /vau nvcr.io/nvidia/deepstream:7.1-triton-multiarch sleep infinity
+docker exec vau-v2 pip install pyzmq numpy opencv-python-headless fastapi uvicorn requests pyyaml pycuda \
+  "tensorrt-cu12==10.3.0" \
+  https://github.com/NVIDIA-AI-IOT/deepstream_python_apps/releases/download/v1.2.0/pyds-1.2.0-cp310-cp310-linux_x86_64.whl
+docker exec vau-v2 trtexec --onnx=models/yolov8n-pose.onnx --saveEngine=models/yolov8n-pose.engine --fp16
+docker exec -e VAU_NO_TUNNEL=1 vau-v2 ./vau_launcher.sh      # dashboard: http://127.0.0.1:8000
+```
+
+`VAU_NO_TUNNEL=1` skips the Cloudflare tunnel. Put four `.mp4` clips in `v2/backend/datasets_test/` (one per camera).
 
 ## Author
 

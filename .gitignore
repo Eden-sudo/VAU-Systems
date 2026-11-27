@@ -23,3 +23,5 @@ mock_models.py
 **/logs/
 **/node_modules/
 **/dist/
+**/datasets_test/*
+!**/datasets_test/.gitkeep
