@@ -90,16 +90,13 @@ and switches DeepStream to CUDA unified memory, which `pyds` needs to read frame
 NVIDIA Container Toolkit, and Ollama on the host with `ollama pull moondream`.
 
 ```bash
-docker run -d --name vau-v2 --gpus all --network host --ipc host -e NVIDIA_DRIVER_CAPABILITIES=all \
-  -v "$PWD/v2/backend:/vau" -w /vau nvcr.io/nvidia/deepstream:7.1-triton-multiarch sleep infinity
-docker exec vau-v2 pip install pyzmq numpy opencv-python-headless fastapi uvicorn requests pyyaml pycuda \
-  "tensorrt-cu12==10.3.0" \
-  https://github.com/NVIDIA-AI-IOT/deepstream_python_apps/releases/download/v1.2.0/pyds-1.2.0-cp310-cp310-linux_x86_64.whl
-docker exec vau-v2 trtexec --onnx=models/yolov8n-pose.onnx --saveEngine=models/yolov8n-pose.engine --fp16
-docker exec -e VAU_NO_TUNNEL=1 vau-v2 ./vau_launcher.sh      # dashboard: http://127.0.0.1:8000
+cd v2/backend && ./run_local.sh      # dashboard: http://127.0.0.1:8000  (Ctrl+C to stop)
 ```
 
-`VAU_NO_TUNNEL=1` skips the Cloudflare tunnel. Put four `.mp4` clips in `v2/backend/datasets_test/` (one per camera).
+Put four `.mp4` clips in `v2/backend/datasets_test/` first (one per camera). The script builds the image from
+`v2/backend/Dockerfile` (DeepStream 7.1 with pinned Python packages), exports YOLOv8n-pose to ONNX and builds its
+TensorRT engine for your GPU the first time, pulls `moondream` into Ollama if it is missing, and starts every node with
+the Cloudflare tunnel turned off. The first run downloads about 32 GB (the DeepStream image).
 
 ## Author
 

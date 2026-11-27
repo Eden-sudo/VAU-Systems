@@ -8,6 +8,8 @@ API_DIR="$PROJECT_ROOT/api"
 LOGS_DIR="$PROJECT_ROOT/logs"
 
 mkdir -p "$LOGS_DIR"
+# Ring buffer left by a run that did not shut down cleanly
+rm -f /dev/shm/vau_ring_buffer
 
 cleanup() {
     trap - SIGINT SIGTERM
