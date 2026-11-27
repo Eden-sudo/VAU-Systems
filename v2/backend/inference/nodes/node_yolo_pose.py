@@ -152,7 +152,7 @@ class NodoYoloPose:
             pass
 
 if __name__ == "__main__":
-    ruta_motor = "models/yolov8n-pose.engine"
+    ruta_motor = os.path.join(RAIZ_PROYECTO, "models", "yolov8n-pose.engine")
     if os.path.exists(ruta_motor):
         nodo = NodoYoloPose(engine_path=ruta_motor)
         nodo.procesar_loop()

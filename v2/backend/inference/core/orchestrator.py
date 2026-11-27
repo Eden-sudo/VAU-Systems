@@ -15,7 +15,7 @@ sys.path.append(RAIZ_PROYECTO)
 
 from core.memory_hal import GestorMemoriaHAL
 from nodes.node_video_source import VideoSourceManager
-from config.vau_constants import CAMERAS, WIDTH, HEIGHT
+from config.vau_constants import CAMERAS, WIDTH, HEIGHT, NVBUF_MEM_TYPE
 
 class OrquestadorVAU:
     def __init__(self, ruta_config):
@@ -51,7 +51,7 @@ class OrquestadorVAU:
         streammux.set_property('height', HEIGHT)
         streammux.set_property('batch-size', CAMERAS)
         streammux.set_property('batched-push-timeout', 40000)
-        streammux.set_property('nvbuf-memory-type', 0) 
+        streammux.set_property('nvbuf-memory-type', NVBUF_MEM_TYPE)
         streammux.set_property('buffer-pool-size', 4)
 
         for i in range(CAMERAS):

@@ -1,3 +1,4 @@
+import subprocess
 import os
 import sys
 import json
@@ -151,6 +152,22 @@ async def monitor_hardware_loop():
                     gpu_raw = jetson_ctx.gpu
                     gpu_util = int(gpu_raw.get('val', 0)) if isinstance(gpu_raw, dict) else int(gpu_raw)
                     cpu_util = int(jetson_ctx.cpu['total']['user']) if jetson_ctx.cpu and 'total' in jetson_ctx.cpu else 0
+                except Exception:
+                    pass
+            elif not jetson_ctx:
+                # PC con GPU NVIDIA: nvidia-smi en lugar de jtop
+                try:
+                    out = subprocess.run(["nvidia-smi", "--query-gpu=utilization.gpu,temperature.gpu",
+                                          "--format=csv,noheader,nounits"], capture_output=True, text=True,
+                                         timeout=2).stdout.split("\n")[0].split(",")
+                    gpu_util, temp_gpu = int(out[0]), float(out[1])
+                    with open('/proc/stat') as f:
+                        v = [int(x) for x in f.readline().split()[1:]]
+                    idle, total = v[3] + v[4], sum(v)
+                    prev = getattr(monitor_hardware_loop, "_cpu_prev", None)
+                    monitor_hardware_loop._cpu_prev = (idle, total)
+                    if prev and total > prev[1]:
+                        cpu_util = int(100 * (1 - (idle - prev[0]) / (total - prev[1])))
                 except Exception:
                     pass
 

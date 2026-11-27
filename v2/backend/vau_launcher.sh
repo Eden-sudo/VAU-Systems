@@ -1,7 +1,7 @@
 #!/bin/bash
 # VAU-Systems V2: Lanzador Maestro con Microservicios
 
-PROJECT_ROOT="/home/nvidia/VAU_systems_2"
+PROJECT_ROOT="${VAU_ROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)}"
 CORE_DIR="$PROJECT_ROOT/inference/core"
 NODES_DIR="$PROJECT_ROOT/inference/nodes"
 API_DIR="$PROJECT_ROOT/api"
@@ -27,7 +27,8 @@ cleanup() {
 trap cleanup SIGINT SIGTERM
 
 clear
-source "$PROJECT_ROOT/env_vau_v2/bin/activate"
+[ -f "$PROJECT_ROOT/env_vau_v2/bin/activate" ] && source "$PROJECT_ROOT/env_vau_v2/bin/activate"
+cd "$PROJECT_ROOT"
 
 # --- FASE 1: AISLAMIENTO DE MEMORIA CMA ---
 echo "[INIT] Paso 1: Encendiendo Orquestador (GStreamer + HAL) para asegurar Memoria CMA..."
@@ -63,6 +64,14 @@ python3 -u "$NODES_DIR/node_qdrant.py" > "$LOGS_DIR/node_qdrant.log" 2>&1 &
 sleep 5
 
 # --- FASE 4: RED ---
+if [ -n "$VAU_NO_TUNNEL" ] || ! command -v cloudflared > /dev/null; then
+    echo ""
+    echo "=========================================================="
+    echo -e " 🟢 SISTEMA CORE OPERATIVO (solo local)"
+    echo -e " 🔗 http://127.0.0.1:8000"
+    echo "=========================================================="
+    echo ""
+else
 echo "[INIT] Paso 5: Abriendo canal seguro con Cloudflare..."
 rm -f "$LOGS_DIR/tunnel.log"
 cloudflared tunnel --protocol http2 --url http://127.0.0.1:8000 > "$LOGS_DIR/tunnel.log" 2>&1 &
@@ -82,5 +91,6 @@ echo -e " 🟢 SISTEMA CORE OPERATIVO Y DISPONIBLE"
 echo -e " 🔗 ${CLOUDFLARE_URL}"
 echo "=========================================================="
 echo ""
+fi
 
 wait

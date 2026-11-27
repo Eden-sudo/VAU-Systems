@@ -14,7 +14,7 @@ from multiprocessing import resource_tracker
 
 import sys
 sys.path.append(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
-from config.vau_constants import WIDTH, HEIGHT
+from config.vau_constants import WIDTH, HEIGHT, NVBUF_MEM_TYPE
 
 class VideoSourceManager:
     def __init__(self, dataset_path, hal_manager, zmq_port="5555", num_sources=4):
@@ -103,8 +103,10 @@ class VideoSourceManager:
                 if self.frames_procesados[camera_index] % 15 == 0:
                     print(f"[BUS-SYNC] CAM-{camera_index:02d} | Frame depositado index: [{idx_actual}] | Dispatch ZMQ OK")
 
-        except Exception:
-            pass 
+        except Exception as e:
+            if not getattr(self, "_probe_error_reported", False):
+                print(f"[BUS-VIDEO] Error leyendo el frame de CAM-{camera_index:02d}: {e!r}")
+                self._probe_error_reported = True
         return Gst.PadProbeReturn.OK
 
     def build_source_bin(self, index):
@@ -119,7 +121,7 @@ class VideoSourceManager:
         nvvidconv = Gst.ElementFactory.make("nvvideoconvert", f"converter-{index}")
         
         nvv4l2decoder.set_property("num-extra-surfaces", 1)
-        nvvidconv.set_property("nvbuf-memory-type", 0)
+        nvvidconv.set_property("nvbuf-memory-type", NVBUF_MEM_TYPE)
         
         capsfilter = Gst.ElementFactory.make("capsfilter", f"caps-{index}")
         caps = Gst.Caps.from_string(f"video/x-raw(memory:NVMM), format=RGBA, width={WIDTH}, height={HEIGHT}")
