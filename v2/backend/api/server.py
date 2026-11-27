@@ -19,6 +19,9 @@ sys.path.append(os.path.dirname(BASE_DIR))
 from config.vau_constants import PORT_FRAMES, PORT_ALERTS, PORT_REPORTS, SHM_NAME, MATRIX_SHAPE, MATRIX_DTYPE, HEIGHT, WIDTH
 
 MATRIZ_GLOBAL = None
+# Keep the SharedMemory object alive: if it is garbage-collected its mmap is closed and
+# MATRIZ_GLOBAL points to unmapped memory (segfault when the client that opened it disconnects).
+SHM_GLOBAL = None
 ULTIMOS_INDICES = {0: 0, 1: 0, 2: 0, 3: 0}
 FPS_PIPELINE = 0
 
@@ -99,7 +102,9 @@ async def bus_alertas_listener():
             topic = parts[0].decode('utf-8')
             payload = json.loads(parts[1].decode('utf-8'))
             
-            if topic == "vau/alerts" or topic == "vau/final_report":
+            # Raw motion alerts arrive ~100/s with no level or description and buried the judge's
+            # reports in the dashboard; only the judge's final reports are shown.
+            if topic == "vau/final_report":
                 riesgo = payload.get("nivel_amenaza", payload.get("risk_score", 0))
                 estado_visual = "CRITICO" if riesgo >= 8 else "ALERTA" if riesgo >= 5 else "DESPEJADO"
                 
@@ -108,7 +113,7 @@ async def bus_alertas_listener():
                     "datos": {
                         "estado": estado_visual,
                         "riesgo": riesgo,
-                        "descripcion": payload.get("descripcion_semantica", "Evento registrado.")
+                        "descripcion": payload.get("descripcion_semantica", "Evento registrado.").strip()
                     }
                 }
                 await manager.broadcast_json(paquete_alerta)
@@ -196,17 +201,17 @@ async def startup_event():
 @app.get("/video_feed/{camera_id}")
 async def video_feed(camera_id: int):
     async def generate():
-        global ULTIMOS_INDICES, MATRIZ_GLOBAL
+        global ULTIMOS_INDICES, MATRIZ_GLOBAL, SHM_GLOBAL
         local_bgr_buffer = np.zeros((HEIGHT, WIDTH, 3), dtype=np.uint8)
         
         while True:
             try:
                 if MATRIZ_GLOBAL is None:
                     try:
-                        shm = shared_memory.SharedMemory(name=SHM_NAME)
-                        try: resource_tracker.unregister(shm._name, "shared_memory")
+                        SHM_GLOBAL = shared_memory.SharedMemory(name=SHM_NAME)
+                        try: resource_tracker.unregister(SHM_GLOBAL._name, "shared_memory")
                         except: pass
-                        MATRIZ_GLOBAL = np.ndarray(MATRIX_SHAPE, dtype=MATRIX_DTYPE, buffer=shm.buf)
+                        MATRIZ_GLOBAL = np.ndarray(MATRIX_SHAPE, dtype=MATRIX_DTYPE, buffer=SHM_GLOBAL.buf)
                     except FileNotFoundError:
                         await asyncio.sleep(0.5)
                         continue
