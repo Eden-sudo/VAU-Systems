@@ -107,13 +107,18 @@ async def bus_alertas_listener():
             if topic == "vau/final_report":
                 riesgo = payload.get("nivel_amenaza", payload.get("risk_score", 0))
                 estado_visual = "CRITICO" if riesgo >= 8 else "ALERTA" if riesgo >= 5 else "DESPEJADO"
-                
+                # Label the report with its camera (same numbering as the dashboard buttons, CAM-01..04);
+                # the prefix shows up in both the log and the verdict panel without rebuilding the frontend.
+                cam = payload.get("camera_id")
+                etiqueta = f"[CAM-0{cam + 1}] " if isinstance(cam, int) else ""
+
                 paquete_alerta = {
                     "tipo": "alerta",
                     "datos": {
                         "estado": estado_visual,
                         "riesgo": riesgo,
-                        "descripcion": payload.get("descripcion_semantica", "Evento registrado.").strip()
+                        "camara": cam,
+                        "descripcion": etiqueta + payload.get("descripcion_semantica", "Evento registrado.").strip()
                     }
                 }
                 await manager.broadcast_json(paquete_alerta)

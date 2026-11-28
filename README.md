@@ -5,6 +5,14 @@ poses on the GPU, flags unusual motion or changes in the scene, and asks a small
 incident and rate the threat from 1 to 10. Everything runs on the device; a web dashboard shows the cameras and the
 reports.
 
+<p align="center">
+  <img src="docs/jetson_citep.jpg" alt="The Jetson Orin Nano (8 GB) VAU ran on at CITEP" width="45%">
+  &nbsp;
+  <img src="docs/dashboard_v2.jpg" alt="v2 dashboard: four cameras, the judge's report and the pipeline log" width="52%">
+</p>
+<p align="center"><sub>Left: the Jetson Orin Nano (8 GB) at CITEP. Right: the v2 dashboard running on a PC with an
+NVIDIA GPU, with a judge report tagged with its camera.</sub></p>
+
 > [!NOTE]
 > **Status: concluded proof of concept.** VAU was built by one person (Carlos Duarte) as a research prototype at CITEP,
 > a technology research center in Panama, on a Jetson Orin Nano lent by the center. Development ended at this point
