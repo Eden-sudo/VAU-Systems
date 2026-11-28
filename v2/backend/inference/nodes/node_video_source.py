@@ -8,7 +8,7 @@ import numpy as np
 import threading  
 import gi
 gi.require_version('Gst', '1.0')
-from gi.repository import Gst, GObject
+from gi.repository import Gst, GObject, GLib
 import pyds 
 from multiprocessing import resource_tracker
 
@@ -27,6 +27,8 @@ class VideoSourceManager:
         self.last_frame_time = {}
         self.frames_procesados = {i: 0 for i in range(num_sources)} 
         
+        self.sources = {}                                # index -> (bin, filesrc)
+        self.clip_index = {i: i for i in range(num_sources)}  # camera i plays clips i, i+N, i+2N...
         self.reusable_rgba = {i: np.zeros((HEIGHT, WIDTH, 4), dtype=np.uint8) for i in range(num_sources)}
         
         try:
@@ -55,6 +57,21 @@ class VideoSourceManager:
 
             if pipeline and hasattr(pipeline, 'seek_simple'):
                 pipeline.seek_simple(Gst.Format.TIME, Gst.SeekFlags.FLUSH | Gst.SeekFlags.KEY_UNIT, 0)
+
+    def eos_probe(self, pad, info, camera_index):
+        # When one camera's clip ends, keep its EOS away from nvstreammux and load the next clip
+        if info.get_event().type == Gst.EventType.EOS:
+            GLib.idle_add(self.next_clip, camera_index)
+            return Gst.PadProbeReturn.DROP
+        return Gst.PadProbeReturn.OK
+
+    def next_clip(self, camera_index):
+        bin, filesrc = self.sources[camera_index]
+        bin.set_state(Gst.State.NULL)
+        self.clip_index[camera_index] += self.num_sources
+        filesrc.set_property('location', self.get_random_video(self.clip_index[camera_index]))
+        bin.sync_state_with_parent()
+        return False
 
     def frame_extraction_probe(self, pad, info, camera_index):
         gst_buffer = info.get_buffer()
@@ -114,6 +131,7 @@ class VideoSourceManager:
         bin = Gst.Bin.new(f"source-bin-{index}")
         filesrc = Gst.ElementFactory.make("filesrc", f"file-source-{index}")
         filesrc.set_property('location', self.get_random_video(index))
+        self.sources[index] = (bin, filesrc)
         
         qtdemux = Gst.ElementFactory.make("qtdemux", f"demux-{index}")
         h264parse = Gst.ElementFactory.make("h264parse", f"parse264-{index}")
@@ -155,6 +173,7 @@ class VideoSourceManager:
         
         src_pad = capsfilter.get_static_pad("src")
         src_pad.add_probe(Gst.PadProbeType.BUFFER, self.frame_extraction_probe, index)
+        src_pad.add_probe(Gst.PadProbeType.EVENT_DOWNSTREAM, self.eos_probe, index)
         bin.add_pad(Gst.GhostPad.new("src", src_pad))
         
         return bin

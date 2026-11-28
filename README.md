@@ -63,9 +63,6 @@ Where v2 stood when development ended:
    (it calls normal scenes "dangerous" too, and returns nothing when asked for only a number), so the level usually
    falls back to 5. It only understands English: the original Spanish prompt returned empty or garbled text and was
    replaced with an English one in November 2026.
-6. **A camera goes black when its video ends before the others:** the end-of-stream handler only rewinds the whole
-   pipeline, so a shorter clip is not looped.
-
 ## Running v2 (Jetson Orin Nano, JetPack with DeepStream)
 
 Models and data are not in the repository:
@@ -93,7 +90,8 @@ NVIDIA Container Toolkit, and Ollama on the host with `ollama pull moondream`.
 cd v2/backend && ./run_local.sh      # dashboard: http://127.0.0.1:8000  (Ctrl+C to stop)
 ```
 
-Put four `.mp4` clips in `v2/backend/datasets_test/` first (one per camera). The script builds the image from
+Put `.mp4` clips in `v2/backend/datasets_test/` first (at least four, one per camera); when a clip ends, that camera moves on to the next one
+(camera 0 plays clips 0, 4, 8..., camera 1 plays 1, 5, 9...). The script builds the image from
 `v2/backend/Dockerfile` (DeepStream 7.1 with pinned Python packages), exports YOLOv8n-pose to ONNX and builds its
 TensorRT engine for your GPU the first time, pulls `moondream` into Ollama if it is missing, and starts every node with
 the Cloudflare tunnel turned off. The first run downloads about 32 GB (the DeepStream image).
